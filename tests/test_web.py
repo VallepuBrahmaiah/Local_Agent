@@ -1,0 +1,59 @@
+"""Unit tests for the Streamlit web UI helpers and app rendering."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+from streamlit.testing.v1 import AppTest
+
+from agent.web import DEFAULT_MODEL, build_agent, list_installed_models
+
+
+class _FakeListClient:
+    def __init__(self, models: list[str] | None = None, should_fail: bool = False) -> None:
+        self._models = models or []
+        self._should_fail = should_fail
+
+    def list(self) -> SimpleNamespace:
+        if self._should_fail:
+            raise ConnectionError("Ollama unavailable")
+        return SimpleNamespace(models=[SimpleNamespace(model=m) for m in self._models])
+
+
+def test_list_installed_models_returns_models_or_fallback() -> None:
+    assert list_installed_models(_FakeListClient(["qwen2.5:1.5b", "llama3.2:3b"])) == [
+        "qwen2.5:1.5b",
+        "llama3.2:3b",
+    ]
+    assert list_installed_models(_FakeListClient(should_fail=True)) == [DEFAULT_MODEL]
+
+
+def test_build_agent_respects_allow_commands_flag(tmp_path: Path) -> None:
+    locked_agent = build_agent(
+        model="qwen2.5:1.5b",
+        workspace_dir=tmp_path,
+        max_steps=5,
+        temperature=0.1,
+        allow_commands=False,
+    )
+    assert "cancelled" in locked_agent.toolkit.run_command("echo hi").lower()
+
+    unlocked_agent = build_agent(
+        model="qwen2.5:1.5b",
+        workspace_dir=tmp_path,
+        max_steps=5,
+        temperature=0.1,
+        allow_commands=True,
+    )
+    assert "hi" in unlocked_agent.toolkit.run_command("echo hi")
+
+
+def test_streamlit_app_renders_without_exceptions(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("agent.web.list_installed_models", lambda: ["qwen2.5:1.5b"])
+
+    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    at = AppTest.from_file(str(app_path)).run()
+
+    assert not at.exception
+    assert at.header[0].value == "Chat with your Local AI Agent"
+    assert len(at.chat_input) == 1
