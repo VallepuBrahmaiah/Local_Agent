@@ -16,10 +16,22 @@ from agent.tools import WorkspaceToolkit
 DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:1.5b")
 
 
-def list_installed_models(client: Any = None) -> list[str]:
+def get_default_ollama_host() -> str:
+    """Resolve Ollama host from Streamlit secrets or environment variables."""
+    try:
+        secret_host = st.secrets.get("OLLAMA_HOST")
+        if secret_host:
+            return str(secret_host)
+    except Exception:  # noqa: BLE001 - secrets file may not exist locally
+        pass
+    return os.environ.get("OLLAMA_HOST") or "http://localhost:11434"
+
+
+def list_installed_models(client: Any = None, host: str | None = None) -> list[str]:
     """Return locally available Ollama model names, falling back to DEFAULT_MODEL."""
     try:
-        ollama_client = client or ollama.Client(host=os.environ.get("OLLAMA_HOST"))
+        resolved_host = host if host is not None else get_default_ollama_host()
+        ollama_client = client or ollama.Client(host=resolved_host)
         response = ollama_client.list()
         raw_models = (
             response.get("models", [])
@@ -42,6 +54,7 @@ def build_agent(
     max_steps: int,
     temperature: float,
     allow_commands: bool,
+    host: str | None = None,
     messages: list[dict[str, Any]] | None = None,
     on_tool_call: Any = None,
     on_tool_result: Any = None,
@@ -52,6 +65,7 @@ def build_agent(
         workspace_dir=Path(workspace_dir),
         max_steps=max_steps,
         temperature=temperature,
+        host=host or None,
     )
     confirm_cb = None if allow_commands else (lambda _cmd: False)
     toolkit = WorkspaceToolkit(config.workspace_dir, confirm_command=confirm_cb)
@@ -94,7 +108,13 @@ def render_app() -> None:
         st.title("🤖 Local Coding Agent")
         st.caption("Powered by Ollama + local workspace tools")
 
-        installed_models = list_installed_models()
+        ollama_host = st.text_input(
+            "Ollama host URL",
+            value=get_default_ollama_host(),
+            help="Use http://localhost:11434 locally, or set OLLAMA_HOST in Streamlit Secrets for cloud.",
+        ).strip()
+
+        installed_models = list_installed_models(host=ollama_host)
         default_idx = (
             installed_models.index(DEFAULT_MODEL) if DEFAULT_MODEL in installed_models else 0
         )
@@ -169,6 +189,7 @@ def render_app() -> None:
             max_steps=max_steps,
             temperature=temperature,
             allow_commands=allow_commands,
+            host=ollama_host,
             messages=st.session_state.agent_messages,
             on_tool_call=on_tool_call,
             on_tool_result=on_tool_result,

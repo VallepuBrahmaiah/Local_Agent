@@ -49,7 +49,7 @@ def test_build_agent_respects_allow_commands_flag(tmp_path: Path) -> None:
 
 def test_streamlit_app_renders_without_exceptions(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr("agent.web.list_installed_models", lambda: ["qwen2.5:1.5b"])
+    monkeypatch.setattr("agent.web.list_installed_models", lambda **_kwargs: ["qwen2.5:1.5b"])
 
     app_path = Path(__file__).resolve().parents[1] / "app.py"
     at = AppTest.from_file(str(app_path)).run()
