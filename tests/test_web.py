@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from streamlit.testing.v1 import AppTest
 
-from agent.web import DEFAULT_MODEL, build_agent, list_installed_models
+from agent.web import DEFAULT_OLLAMA_MODEL, build_agent, list_installed_models
 
 
 class _FakeListClient:
@@ -24,7 +24,7 @@ def test_list_installed_models_returns_models_or_fallback() -> None:
         "qwen2.5:1.5b",
         "llama3.2:3b",
     ]
-    assert list_installed_models(_FakeListClient(should_fail=True)) == [DEFAULT_MODEL]
+    assert list_installed_models(_FakeListClient(should_fail=True)) == [DEFAULT_OLLAMA_MODEL]
 
 
 def test_build_agent_respects_allow_commands_flag(tmp_path: Path) -> None:
@@ -50,10 +50,11 @@ def test_build_agent_respects_allow_commands_flag(tmp_path: Path) -> None:
 def test_streamlit_app_renders_without_exceptions(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("agent.web.list_installed_models", lambda **_kwargs: ["qwen2.5:1.5b"])
+    monkeypatch.setattr("agent.web._is_ollama_reachable", lambda _host: False)
 
     app_path = Path(__file__).resolve().parents[1] / "app.py"
     at = AppTest.from_file(str(app_path)).run()
 
     assert not at.exception
-    assert at.header[0].value == "Chat with your Local AI Agent"
+    assert at.header[0].value == "Chat with your AI Coding Agent"
     assert len(at.chat_input) == 1

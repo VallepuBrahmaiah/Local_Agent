@@ -1,10 +1,10 @@
-# Local AI Coding & Automation Agent
+# AI Coding & Automation Agent
 
-A lightweight, extensible Python AI agent powered by **Ollama** (`qwen2.5:1.5b` or any local tool-calling model). It runs a ReAct tool-calling loop with workspace-scoped file tools and command execution.
+A lightweight, extensible Python AI agent supporting **Google Gemini** (cloud, great for Streamlit Community Cloud) and **Ollama** (`qwen2.5:1.5b` or any local tool-calling model). It runs a ReAct tool-calling loop with workspace-scoped file tools and command execution.
 
 ## Features
 
-- **100% Local**: Uses your local Ollama server (no cloud API keys required).
+- **Dual Model Backends**: Run 100% locally with **Ollama** or in the cloud with **Google Gemini**.
 - **Safe Workspace Tools**:
   - `list_files` — inspect files and directories
   - `read_file` — read file contents with line numbers
@@ -40,10 +40,20 @@ A lightweight, extensible Python AI agent powered by **Ollama** (`qwen2.5:1.5b` 
 
 ## CLI Options
 
-- `--model` / `-m`: Ollama model name (defaults to `OLLAMA_MODEL` env var or `qwen2.5:1.5b`)
+- `--provider` / `-p`: Model provider: `ollama` (default) or `gemini`
+- `--model` / `-m`: Model name (defaults to `qwen2.5:1.5b` for Ollama or `gemini-2.5-flash` for Gemini)
+- `--api-key`: Gemini API key (or set `GEMINI_API_KEY`)
 - `--workspace` / `-w`: Directory the agent is allowed to access (defaults to current directory)
 - `--yes` / `-y`: Auto-approve `run_command` tool calls without prompting
 - `--max-steps`: Maximum reasoning/tool steps per turn (default `12`)
+
+## Streamlit Community Cloud Deployment
+
+1. Deploy `app.py` from GitHub on [share.streamlit.io](https://share.streamlit.io).
+2. Either paste your **Gemini API key** in the sidebar, or add it in **App Settings -> Secrets**:
+   ```toml
+   GEMINI_API_KEY = "AIza..."
+   ```
 
 ## Running Tests
 

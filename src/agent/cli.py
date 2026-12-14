@@ -23,10 +23,22 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Optional one-shot task prompt. Omit to start an interactive session.",
     )
     parser.add_argument(
+        "-p",
+        "--provider",
+        choices=["ollama", "gemini"],
+        default="ollama",
+        help="Model provider: 'ollama' (local) or 'gemini' (cloud).",
+    )
+    parser.add_argument(
         "-m",
         "--model",
         default=None,
-        help="Ollama model name (defaults to OLLAMA_MODEL or 'qwen2.5:1.5b').",
+        help="Model name (defaults to qwen2.5:1.5b for ollama or gemini-2.5-flash for gemini).",
+    )
+    parser.add_argument(
+        "--api-key",
+        default=None,
+        help="Gemini API key (defaults to GEMINI_API_KEY or GOOGLE_API_KEY).",
     )
     parser.add_argument(
         "-w",
@@ -85,11 +97,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     config = AgentConfig(
+        provider=args.provider,
+        model=args.model or "",
         workspace_dir=Path(args.workspace),
         max_steps=args.max_steps,
+        api_key=args.api_key or None,
     )
-    if args.model:
-        config.model = args.model
 
     confirm_cb = None if args.yes else _prompt_command_approval
     toolkit = WorkspaceToolkit(config.workspace_dir, confirm_command=confirm_cb)

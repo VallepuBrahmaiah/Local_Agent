@@ -1,4 +1,4 @@
-"""Unit tests for CodingAgent loop with a mocked Ollama client."""
+"""Unit tests for CodingAgent loop with mocked Ollama and Gemini clients."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,13 +9,26 @@ from agent.tools import WorkspaceToolkit
 
 
 class FakeOllamaClient:
-    """Deterministic fake client that replays scripted responses."""
+    """Deterministic fake Ollama client that replays scripted responses."""
 
     def __init__(self, responses: list[dict[str, Any]]) -> None:
         self._responses = list(responses)
         self.calls: list[dict[str, Any]] = []
 
     def chat(self, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append(kwargs)
+        return self._responses.pop(0)
+
+
+class FakeGeminiClient:
+    """Deterministic fake Gemini client that replays scripted responses."""
+
+    def __init__(self, responses: list[SimpleNamespace]) -> None:
+        self._responses = list(responses)
+        self.calls: list[dict[str, Any]] = []
+        self.models = self
+
+    def generate_content(self, **kwargs: Any) -> SimpleNamespace:
         self.calls.append(kwargs)
         return self._responses.pop(0)
 
@@ -114,3 +127,58 @@ def test_agent_recovers_from_tool_errors(tmp_path: Path) -> None:
     assert reply == "Cannot read outside the workspace."
     tool_msg = [m for m in agent.messages if m["role"] == "tool"][0]
     assert "Access denied" in tool_msg["content"]
+
+
+def test_gemini_agent_executes_tool_calls_and_replies(tmp_path: Path) -> None:
+    client = FakeGeminiClient(
+        [
+            SimpleNamespace(
+                candidates=[
+                    SimpleNamespace(
+                        content=SimpleNamespace(
+                            role="model",
+                            parts=[
+                                SimpleNamespace(
+                                    text=None,
+                                    thought=False,
+                                    function_call=SimpleNamespace(
+                                        name="write_file",
+                                        args={"path": "app.txt", "content": "gemini ok"},
+                                    ),
+                                )
+                            ],
+                        )
+                    )
+                ]
+            ),
+            SimpleNamespace(
+                candidates=[
+                    SimpleNamespace(
+                        content=SimpleNamespace(
+                            role="model",
+                            parts=[
+                                SimpleNamespace(
+                                    text="Created app.txt via Gemini.",
+                                    thought=False,
+                                    function_call=None,
+                                )
+                            ],
+                        )
+                    )
+                ]
+            ),
+        ]
+    )
+    kit = WorkspaceToolkit(tmp_path)
+    agent = CodingAgent(
+        config=AgentConfig(provider="gemini", workspace_dir=tmp_path, api_key="test-key"),
+        toolkit=kit,
+        client=client,
+    )
+
+    reply = agent.run("Write gemini ok to app.txt")
+
+    assert reply == "Created app.txt via Gemini."
+    assert (tmp_path / "app.txt").read_text(encoding="utf-8") == "gemini ok"
+    assert len(client.calls) == 2
+
