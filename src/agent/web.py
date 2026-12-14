@@ -154,13 +154,17 @@ def render_app() -> None:
         gemini_api_key = get_default_gemini_key()
 
         if provider == "gemini":
-            gemini_api_key = st.text_input(
-                "Gemini API key",
-                value=gemini_api_key,
-                type="password",
-                placeholder="AIza...",
-                help="Get a free key at https://aistudio.google.com/apikey or set GEMINI_API_KEY in Streamlit Secrets.",
-            ).strip()
+            gemini_api_key = (
+                st.text_input(
+                    "Gemini API key",
+                    value=gemini_api_key,
+                    type="password",
+                    placeholder="AIza...",
+                    help="Get a free key at https://aistudio.google.com/apikey or set GEMINI_API_KEY in Streamlit Secrets.",
+                )
+                .strip()
+                .strip("\"'")
+            )
             selected_model = st.selectbox("Gemini model", GEMINI_MODELS, index=0)
             custom_model = st.text_input(
                 "Custom model override (optional)",
@@ -282,6 +286,12 @@ def render_app() -> None:
         except Exception as exc:  # noqa: BLE001
             status.update(label="Agent error", state="error", expanded=True)
             st.error(f"Failed to run agent: {exc}")
+            if "API_KEY_INVALID" in str(exc):
+                st.info(
+                    "Check that your Gemini API key starts with `AIza`, has no extra quotes, "
+                    "and has **Generative Language API** enabled without HTTP referrer restrictions. "
+                    "Create a fresh key at https://aistudio.google.com/apikey."
+                )
             return
 
         st.markdown(reply)
