@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -11,8 +13,8 @@ import ollama
 import streamlit as st
 from google import genai
 
-from agent.core import AgentConfig, CodingAgent
-from agent.tools import WorkspaceToolkit
+from agent.core import DEFAULT_SYSTEM_PROMPT, AgentConfig, CodingAgent
+from agent.tools import IGNORED_DIRS, WorkspaceToolkit
 
 DEFAULT_OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:1.5b")
 DEFAULT_GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -21,6 +23,19 @@ GEMINI_MODELS = [
     "gemini-3.5-flash",
     "gemini-3.5-pro",
 ]
+PERSONA_PROMPTS = {
+    "Coding Assistant": DEFAULT_SYSTEM_PROMPT,
+    "Code Reviewer": (
+        "You are an expert code reviewer working inside a scoped workspace.\n"
+        "Inspect files with `list_files`, `search_text`, and `read_file` before reporting findings.\n"
+        "Focus on correctness bugs, edge cases, security issues, and test gaps, and apply fixes only when asked."
+    ),
+    "Data & Automation": (
+        "You are a Python data and task automation assistant working inside a scoped workspace.\n"
+        "Build clean, well-structured scripts using `write_file`, verify them with `run_command` when allowed,\n"
+        "and summarize outputs and generated artifacts clearly."
+    ),
+}
 
 
 def get_secret_or_env(key: str, default: str = "") -> str:
@@ -103,6 +118,31 @@ def _is_ollama_reachable(host: str) -> bool:
         return False
 
 
+def list_workspace_files(workspace_dir: str | Path) -> list[str]:
+    """Return sorted relative file paths inside workspace_dir, skipping ignored dirs."""
+    root_dir = Path(workspace_dir).expanduser().resolve()
+    if not root_dir.exists() or not root_dir.is_dir():
+        return []
+    files: list[str] = []
+    for current_root, dirs, filenames in os.walk(root_dir):
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS)
+        rel_root = Path(current_root).relative_to(root_dir)
+        for fname in sorted(filenames):
+            rel_path = fname if str(rel_root) == "." else f"{rel_root}/{fname}"
+            files.append(rel_path)
+    return files
+
+
+def build_workspace_zip(workspace_dir: str | Path) -> bytes:
+    """Package all non-ignored files in workspace_dir into an in-memory ZIP archive."""
+    root_dir = Path(workspace_dir).expanduser().resolve()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for rel_path in list_workspace_files(root_dir):
+            zf.write(root_dir / rel_path, arcname=rel_path)
+    return buffer.getvalue()
+
+
 def build_agent(
     model: str,
     workspace_dir: str | Path,
@@ -112,6 +152,7 @@ def build_agent(
     provider: str = "ollama",
     host: str | None = None,
     api_key: str | None = None,
+    system_prompt: str = DEFAULT_SYSTEM_PROMPT,
     messages: list[dict[str, Any]] | None = None,
     on_tool_call: Any = None,
     on_tool_result: Any = None,
@@ -125,6 +166,7 @@ def build_agent(
         temperature=temperature,
         host=host or None,
         api_key=api_key or None,
+        system_prompt=system_prompt,
     )
     confirm_cb = None if allow_commands else (lambda _cmd: False)
     toolkit = WorkspaceToolkit(config.workspace_dir, confirm_command=confirm_cb)
@@ -136,6 +178,8 @@ def build_agent(
     )
     if messages:
         agent.messages = list(messages)
+        if agent.messages and agent.messages[0].get("role") == "system":
+            agent.messages[0] = {"role": "system", "content": system_prompt}
     return agent
 
 
@@ -246,6 +290,14 @@ def render_app() -> None:
             help="When disabled, the agent can inspect/edit files but cannot execute shell commands.",
         )
 
+        with st.expander("Agent persona & prompt", expanded=False):
+            persona = st.selectbox("Preset", list(PERSONA_PROMPTS.keys()), index=0)
+            system_prompt = st.text_area(
+                "System prompt",
+                value=PERSONA_PROMPTS[persona],
+                height=140,
+            )
+
         if st.button("Clear chat", use_container_width=True):
             st.session_state.chat_history = []
             st.session_state.agent_messages = None
@@ -260,6 +312,22 @@ def render_app() -> None:
 
         preview_kit = WorkspaceToolkit(workspace_dir)
         st.code(preview_kit.list_files(), language="text")
+        workspace_files = list_workspace_files(workspace_dir)
+        if workspace_files:
+            preview_target = st.selectbox(
+                "Preview file",
+                ["(none)", *workspace_files],
+                index=0,
+            )
+            if preview_target != "(none)":
+                st.code(preview_kit.read_file(preview_target), language="text")
+            st.download_button(
+                "Download workspace (.zip)",
+                data=build_workspace_zip(workspace_dir),
+                file_name="workspace.zip",
+                mime="application/zip",
+                use_container_width=True,
+            )
 
     st.header("Chat with your AI Coding Agent")
     st.caption(
@@ -317,6 +385,7 @@ def render_app() -> None:
                 allow_commands=allow_commands,
                 host=ollama_host,
                 api_key=gemini_api_key,
+                system_prompt=system_prompt,
                 messages=st.session_state.agent_messages,
                 on_tool_call=on_tool_call,
                 on_tool_result=on_tool_result,

@@ -1,5 +1,7 @@
 """Unit tests for the Streamlit web UI helpers and app rendering."""
 
+import io
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,8 +10,10 @@ from streamlit.testing.v1 import AppTest
 from agent.web import (
     DEFAULT_OLLAMA_MODEL,
     build_agent,
+    build_workspace_zip,
     list_gemini_models,
     list_installed_models,
+    list_workspace_files,
 )
 
 
@@ -77,6 +81,8 @@ def test_build_agent_respects_allow_commands_flag(tmp_path: Path) -> None:
 
 def test_streamlit_app_renders_without_exceptions(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
+    (tmp_path / "workspace").mkdir()
+    (tmp_path / "workspace" / "hello.py").write_text("print('hi')\n", encoding="utf-8")
     monkeypatch.setattr("agent.web.list_installed_models", lambda **_kwargs: ["qwen2.5:1.5b"])
     monkeypatch.setattr("agent.web._is_ollama_reachable", lambda _host: False)
 
@@ -86,3 +92,17 @@ def test_streamlit_app_renders_without_exceptions(tmp_path: Path, monkeypatch) -
     assert not at.exception
     assert at.header[0].value == "Chat with your AI Coding Agent"
     assert len(at.chat_input) == 1
+
+
+def test_list_workspace_files_and_build_zip(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "main.py").write_text("print('ok')\n", encoding="utf-8")
+    (tmp_path / "__pycache__").mkdir()
+    (tmp_path / "__pycache__" / "ignored.pyc").write_bytes(b"123")
+
+    assert list_workspace_files(tmp_path) == ["src/main.py"]
+
+    archive_bytes = build_workspace_zip(tmp_path)
+    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
+        assert zf.namelist() == ["src/main.py"]
+        assert zf.read("src/main.py") == b"print('ok')\n"
