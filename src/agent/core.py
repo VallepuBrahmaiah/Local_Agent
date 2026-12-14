@@ -29,7 +29,7 @@ Guidelines:
 
 DEFAULT_MODELS = {
     "ollama": "qwen2.5:1.5b",
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
 }
 
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL)

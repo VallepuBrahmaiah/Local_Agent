@@ -33,7 +33,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "-m",
         "--model",
         default=None,
-        help="Model name (defaults to qwen2.5:1.5b for ollama or gemini-2.5-flash for gemini).",
+        help="Model name (defaults to qwen2.5:1.5b for ollama or gemini-3.5-flash-lite for gemini).",
     )
     parser.add_argument(
         "--api-key",

@@ -5,7 +5,12 @@ from types import SimpleNamespace
 
 from streamlit.testing.v1 import AppTest
 
-from agent.web import DEFAULT_OLLAMA_MODEL, build_agent, list_installed_models
+from agent.web import (
+    DEFAULT_OLLAMA_MODEL,
+    build_agent,
+    list_gemini_models,
+    list_installed_models,
+)
 
 
 class _FakeListClient:
@@ -25,6 +30,29 @@ def test_list_installed_models_returns_models_or_fallback() -> None:
         "llama3.2:3b",
     ]
     assert list_installed_models(_FakeListClient(should_fail=True)) == [DEFAULT_OLLAMA_MODEL]
+
+
+def test_list_gemini_models_filters_and_prioritizes_default() -> None:
+    fake_client = SimpleNamespace(
+        models=SimpleNamespace(
+            list=lambda: [
+                SimpleNamespace(
+                    name="models/embedding-001",
+                    supported_actions=["embedContent"],
+                ),
+                SimpleNamespace(
+                    name="models/gemini-3.5-pro",
+                    supported_actions=["generateContent"],
+                ),
+                SimpleNamespace(
+                    name="models/gemini-3.5-flash-lite",
+                    supported_actions=["generateContent"],
+                ),
+            ]
+        )
+    )
+    models = list_gemini_models("test-key", client=fake_client)
+    assert models == ["gemini-3.5-flash-lite", "gemini-3.5-pro"]
 
 
 def test_build_agent_respects_allow_commands_flag(tmp_path: Path) -> None:

@@ -41,7 +41,7 @@ A lightweight, extensible Python AI agent supporting **Google Gemini** (cloud, g
 ## CLI Options
 
 - `--provider` / `-p`: Model provider: `ollama` (default) or `gemini`
-- `--model` / `-m`: Model name (defaults to `qwen2.5:1.5b` for Ollama or `gemini-2.5-flash` for Gemini)
+- `--model` / `-m`: Model name (defaults to `qwen2.5:1.5b` for Ollama or `gemini-3.5-flash-lite` for Gemini)
 - `--api-key`: Gemini API key (or set `GEMINI_API_KEY`)
 - `--workspace` / `-w`: Directory the agent is allowed to access (defaults to current directory)
 - `--yes` / `-y`: Auto-approve `run_command` tool calls without prompting

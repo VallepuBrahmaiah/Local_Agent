@@ -9,12 +9,18 @@ from typing import Any
 
 import ollama
 import streamlit as st
+from google import genai
 
 from agent.core import AgentConfig, CodingAgent
 from agent.tools import WorkspaceToolkit
 
 DEFAULT_OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:1.5b")
-GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"]
+DEFAULT_GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.5-pro",
+]
 
 
 def get_secret_or_env(key: str, default: str = "") -> str:
@@ -57,6 +63,36 @@ def list_installed_models(client: Any = None, host: str | None = None) -> list[s
         return names or [DEFAULT_OLLAMA_MODEL]
     except Exception:  # noqa: BLE001 - Ollama might not be running (e.g. Streamlit Cloud)
         return [DEFAULT_OLLAMA_MODEL]
+
+
+def list_gemini_models(api_key: str, client: Any = None) -> list[str]:
+    """Return available Gemini text-generation models for the given API key."""
+    if not api_key:
+        return list(GEMINI_MODELS)
+    try:
+        genai_client = client or genai.Client(api_key=api_key)
+        names: list[str] = []
+        for model in genai_client.models.list():
+            raw_name = getattr(model, "name", "") or ""
+            actions = getattr(model, "supported_actions", None) or []
+            if "gemini" not in raw_name:
+                continue
+            if actions and "generateContent" not in actions:
+                continue
+            short_name = raw_name.removeprefix("models/")
+            if short_name not in names:
+                names.append(short_name)
+        if DEFAULT_GEMINI_MODEL in names:
+            names.remove(DEFAULT_GEMINI_MODEL)
+            names.insert(0, DEFAULT_GEMINI_MODEL)
+        return names or list(GEMINI_MODELS)
+    except Exception:  # noqa: BLE001 - fall back cleanly if key is invalid or offline
+        return list(GEMINI_MODELS)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _cached_list_gemini_models(api_key: str) -> list[str]:
+    return list_gemini_models(api_key)
 
 
 def _is_ollama_reachable(host: str) -> bool:
@@ -165,11 +201,19 @@ def render_app() -> None:
                 .strip()
                 .strip("\"'")
             )
-            selected_model = st.selectbox("Gemini model", GEMINI_MODELS, index=0)
+            available_gemini = _cached_list_gemini_models(gemini_api_key)
+            gemini_default_idx = (
+                available_gemini.index(DEFAULT_GEMINI_MODEL)
+                if DEFAULT_GEMINI_MODEL in available_gemini
+                else 0
+            )
+            selected_model = st.selectbox(
+                "Gemini model", available_gemini, index=gemini_default_idx
+            )
             custom_model = st.text_input(
                 "Custom model override (optional)",
                 value="",
-                placeholder="e.g. gemini-2.5-flash",
+                placeholder=f"e.g. {DEFAULT_GEMINI_MODEL}",
             ).strip()
             active_model = custom_model or selected_model
         else:
